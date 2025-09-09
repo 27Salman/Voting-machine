@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Poll App</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="page-wrap">
+    <header class="header">
+      <div class="logo-square"></div>
+      <h1 class="app-title">Poll App</h1>
+    </header>
+
+    <main class="poll-container">
+      <section class="create-card poll-card">
+        <h2>Create a Poll</h2>
+        <input id="question" placeholder="Enter your poll question" />
+        <input id="option1" placeholder="Option 1" />
+        <input id="option2" placeholder="Option 2" />
+        <button id="createBtn" class="btn-gradient">🚀 Create Poll</button>
+      </section>
+
+      <section>
+        <h2 class="section-title">Available Polls</h2>
+        <div id="polls"></div>
+      </section>
+    </main>
+  </div>
+
+<script>
+  // Use a relative path so it works when served from the same express instance
+  const API = '/api/polls';
+
+  // Create poll
+  async function createPoll() {
+    const q = document.getElementById('question').value.trim();
+    const o1 = document.getElementById('option1').value.trim();
+    const o2 = document.getElementById('option2').value.trim();
+    if (!q || !o1 || !o2) return alert('Please fill all fields');
+
+    try {
+      const res = await fetch(API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: q, options: [{ text: o1 }, { text: o2 }] })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(()=>({ error: 'Server error' }));
+        return alert(err.error || 'Failed to create poll');
+      }
+      document.getElementById('question').value = '';
+      document.getElementById('option1').value = '';
+      document.getElementById('option2').value = '';
+      await loadPolls();
+    } catch (e) {
+      alert('Network error: ' + e.message);
+      console.error(e);
+    }
+  }
+
+  // Vote
+  async function vote(id, optionIndex) {
+    try {
+      const res = await fetch(`${API}/${id}/${optionIndex}`, { method: 'POST' });
+      if (!res.ok) {
+        const err = await res.json().catch(()=>({ error: 'Vote failed' }));
+        return alert(err.error || 'Vote failed');
+      }
+      await loadPolls();
+    } catch (e) {
+      alert('Network error: ' + e.message);
+    }
+  }
+
+  // Reset votes
+  async function resetPoll(id) {
+    if (!confirm('Reset votes for this poll?')) return;
+    try {
+      const res = await fetch(`${API}/${id}/reset`, { method: 'POST' });
+      if (!res.ok) {
+        const err = await res.json().catch(()=>({ error: 'Reset failed' }));
+        return alert(err.error || 'Reset failed');
+      }
+      await loadPolls();
+    } catch (e) {
+      alert('Network error: ' + e.message);
+    }
+  }
+
+  // Delete poll
+  async function deletePoll(id) {
+    if (!confirm('Delete this poll permanently?')) return;
+    try {
+      const res = await fetch(`${API}/${id}`, { method: 'DELETE' });
+      if (!res.ok) {
+        const err = await res.json().catch(()=>({ error: 'Delete failed' }));
+        return alert(err.error || 'Delete failed');
+      }
+      await loadPolls();
+    } catch (e) {
+      alert('Network error: ' + e.message);
+    }
+  }
+
+  // Render polls
+  async function loadPolls() {
+    try {
+      const res = await fetch(API);
+      if (!res.ok) return document.getElementById('polls').innerHTML = '<p>Error loading polls</p>';
+      const polls = await res.json();
+      const html = polls.map(p => {
+        const options = p.options.map((opt, i) =>
+          `<button class="option-btn" onclick="vote('${p._id}', ${i})">
+             ${escapeHtml(opt.text)} <span class="vote-count">${opt.votes}</span>
+           </button>`).join('');
+        return `
+          <article class="poll-item">
+            <h3 class="poll-question">${escapeHtml(p.question)}</h3>
+            <div class="options">${options}</div>
+            <div class="poll-actions">
+              <button class="btn-warning" onclick="resetPoll('${p._id}')">🔄 Reset</button>
+              <button class="btn-danger" onclick="deletePoll('${p._id}')">🗑 Delete</button>
+            </div>
+          </article>`;
+      }).join('');
+      document.getElementById('polls').innerHTML = html || '<p class="muted">No polls yet — create one above.</p>';
+    } catch (e) {
+      document.getElementById('polls').innerHTML = '<p class="muted">Error loading polls</p>';
+      console.error(e);
+    }
+  }
+
+  // Simple escaping to avoid rendering raw HTML (safety)
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[c]));
+  }
+
+  // Attach create button
+  document.getElementById('createBtn').addEventListener('click', createPoll);
+
+  // Initial load
+  loadPolls();
+</script>
+</body>
+</html>
